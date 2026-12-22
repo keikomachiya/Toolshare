@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <link href="https://fonts.googleapis.com/css2?family=Rock+Salt&display=swap" rel="stylesheet">
+
+    <base target="_top">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
+    <style>
+
+      /* スマホ対策 */
+      @media screen and (max-width: 768px) {
+        .title-colored {
+          font-size: 28px;
+        }
+
+        .toggle-button-1 {
+          width: 80px;
+          height: 40px;
+        }
+
+        .toggle-button-1::after {
+          width: 40px;
+          height: 40px;
+        }
+
+        #output p {
+          font-size: 14px;
+          padding: 0 10px;
+        }
+      }
+
+      /* ローディングアニメーション */
+      .loader {
+        width: 40px;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: #f03355;
+        clip-path: polygon(0 0,100% 0,100% 100%,0 100%);
+        animation: l1 2s infinite cubic-bezier(0.3,1,0,1);
+      }
+      @keyframes l1 {
+        33% {border-radius: 0;background: #514b82 ;clip-path: polygon(0 0,100% 0,100% 100%,0 100%)}
+        66% {border-radius: 0;background: #ffa516 ;clip-path: polygon(50% 0,50% 0,100% 100%,0 100%)}
+      }
+
+      /* スライドで貸出中にした時の背景アニメーション */
+      @keyframes flashBg {
+        0% { background-color: transparent; }
+        50% { background-color: #fff4e5; } /* 明るいオレンジっぽい色 */
+        100% { background-color: transparent; }
+      }
+      /* body全体に適用する場合 */
+      #background-wrapper {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        z-index: -2; /* SVGレイヤーよりも後ろへ */
+      }
+
+      #background-wrapper.flash-bg {
+        animation: flashBg 0.5s ease;
+      }
+      /* スライドで貸出中にした時の文字アニメーション */
+      @keyframes enlargeAndFadeOut {
+        0% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        80% {
+          opacity: 0.5;
+          transform: scale(40);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(40);
+        }
+      }
+
+      .enlarge-fadeout {
+        animation: enlargeAndFadeOut 0.5s forwards;
+      }
+
+      @keyframes bounceText {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(30.0); }
+      }
+
+      .flash-bg {
+        animation: flashBg 0.5s ease;
+      }
+
+      .bounce-text {
+        animation: bounceText 0.5s ease;
+        color: red;
+        font-weight: bold;
+      }
+
+      /* トグルボタン用スタイル */
+      .toggle-button-1 {
+        display: inline-block;
+        position: relative;
+        width: 100px;
+        height: 50px;
+        border-radius: 50px;
+        background-color: #dddddd;
+        cursor: pointer;
+        transition: background-color .4s;
+      }
+
+      .toggle-button-1:has(:checked) {
+        background-color: #fab08e;
+      }
+
+      .toggle-button-1::after {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        box-shadow: 0 0 5px rgb(0 0 0 / 20%);
+        background-color: #fff;
+        content: '';
+        transition: left .4s;
+      }
+
+      .toggle-button-1:has(:checked)::after {
+        left: 50px;
+      }
+
+      .toggle-button-1 input {
+        display: none;
+      }
+
+      /* 無効化されたトグルボタンのスタイル */
+      .toggle-button-1.disabled {
+        background-color: #888 !important;
+        opacity: 0.4;
+        pointer-events: none;
+      }
+      .toggle-button-1.disabled::after {
+          /* 無効時のスライダーのスタイルを維持 */
+          cursor: not-allowed;
+      }
+
+      /* オーナー用のロック中スタイル（見た目は無効だがクリックは可能） */
+      .toggle-button-1.owner-locked {
+        opacity: 0.5;
+        cursor: pointer;
+      }
+
+
+      .title-colored {
+        color: #fcf7a4; /* お好みの色に */
+        font-family: 'Rock Salt', cursive !important;
+        font-size: 52px; /* ここで文字サイズを大きく */
+      }
+
+      #svg-layer {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        width: 300%;
+        height: 300%;
+        transform: translate(-50%, -50%); /* 中央に寄せる */
+        z-index: -1;
+        pointer-events: none;
+        opacity: 0.2;
+        perspective: 1000px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #svg-layer svg {
+        width: 400%;
+        height: auto;
+        transform-style: preserve-3d;
+        transform-origin: center center;
+        animation: rotate3d 60s linear infinite;
+      }
+
+      @keyframes rotate3d {
+        0% {
+          transform: rotateY(0deg) rotateX(0deg);
+        }
+        100% {
+          transform: rotateY(360deg) rotateX(360deg);
+        }
+      }
+
+      /* 背景グラデーションのアニメーションと全体レイアウト調整 */
+      body.colorchangeanime_bg {
+        margin: 0;
+        padding: 0;
+        min-height: 100vh;
+        background: linear-gradient(45deg, #1a2b3c 0%, #542c82 50%, #384654 100%);
+        background-size: 200% 200%;
+        animation: colorchangeanimation-bg 8s infinite alternate;
+        color: white;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-family: sans-serif;
+      }
+
+      @keyframes colorchangeanimation-bg {
+        0% {
+          background-position: 0% 0%;
+        }
+        50% {
+          background-position: 100% 50%;
+        }
+        100% {
+          background-position: 0% 100%;
+        }
+      }
+
+      h1 {
+        margin-bottom: 20px;
+      }
+
+      a {
+        color: #aaddff;
+      }
+
+      #output p {
+        margin: 8px 0;
+      }
+
+      .action-button {
+        background-color: #007bff;
+        color: white;
+        padding: 12px 25px;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 16px;
+        transition: background-color 0.3s ease;
+        margin-top: 20px; /* 他の要素との間隔 */
+      }
+      .action-button:hover { background-color: #0056b3; }
+      .action-button:disabled { background-color: #cccccc; cursor: not-allowed; }
+    </style>
+
+    <meta name="id" content="<?!= id ?>">
+  </head>
+
+  <body class="colorchangeanime_bg">
+
+  <div id="background-wrapper" class="colorchangeanime_bg"></div>
+  <div id="svg-layer">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1290 2796" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <style>
+          .st0 { fill: #ffffff; }
+        </style>
+      </defs>
+      <g>
+        <g>
+          <path class="st0" d="M495.09,1584.01h-26.83c-5.31,0-9.63-3.76-9.63-8.39v-445.69c0-4.63,4.32-8.39,9.63-8.39h26.83c5.31,0,9.63,3.76,9.63,8.39v445.69c0,4.63-4.32,8.39-9.63,8.39Z"/>
+          <path class="st0" d="M700.45,1652.19h-229.09c-6.78,0-12.3-4.32-12.3-9.63v-26.83c0-5.31,5.51-9.62,12.3-9.62h229.09c6.78,0,12.3,4.32,12.3,9.62v26.83c0,5.31-5.51,9.63-12.3,9.63Z"/>
+        </g>
+        <path class="st0" d="M281.15,1675.92h-26.83c-5.32,0-9.63-4.31-9.63-9.63v-154.83c0-9.4-7.62-17.02-17.02-17.02h-20.22c-5.31,0-9.62-4.31-9.62-9.62v-26.84c0-5.32,4.31-9.63,9.63-9.63h20.21c9.4,0,17.02-7.62,17.02-17.02v-71.65c0-9.4-7.62-17.02-17.02-17.02h-83.19c-5.31,0-9.62-4.31-9.62-9.62v-183.53c0-5.32,4.31-9.63,9.63-9.63h26.83c5.32,0,9.63,4.31,9.63,9.63v130.05c0,9.4,7.62,17.02,17.02,17.02h29.72c9.4,0,17.02-7.62,17.02-17.02v-148.98c0-5.32,4.31-9.63,9.63-9.63h26.83c5.32,0,9.63,4.31,9.63,9.63v148.98c0,9.4,7.62,17.02,17.02,17.02h20.22c5.31,0,9.62,4.31,9.62,9.62v26.84c0,5.31-4.31,9.62-9.62,9.62h-20.22c-9.4,0-17.02,7.62-17.02,17.02v71.65c0,9.4,7.62,17.02,17.02,17.02h83.2c5.32,0,9.63,4.31,9.63,9.63v183.52c0,5.32-4.31,9.63-9.63,9.63h-26.83c-5.32,0-9.63-4.31-9.63-9.63v-130.05c0-9.4-7.62-17.02-17.02-17.02h-29.72c-9.4,0-17.02,7.62-17.02,17.02v154.83c0,5.32-4.31,9.63-9.63,9.63Z"/>
+        <path class="st0" d="M390.68,1342.68h-26.23c-5.47,0-9.92-4.45-9.92-9.92v-183.55c0-5.31,4.32-9.63,9.63-9.63h26.53c5.48,0,9.93,4.45,9.93,9.92v183.25c0,5.47-4.45,9.92-9.93,9.92Z"/>
+        <path class="st0" d="M171.32,1651.47h-26.83c-5.31,0-9.63-4.32-9.63-9.63v-183.85c0-5.31,4.32-9.63,9.63-9.63h26.83c5.31,0,9.63,4.32,9.63,9.63v183.85c0,5.31-4.32,9.63-9.63,9.63Z"/>
+      </g>
+      <g>
+        <path class="st0" d="M1001.92,1376.82h-179.34c-5.31,0-9.63-4.32-9.63-9.63v-26.83c0-5.31,4.32-9.63,9.63-9.63h179.34c5.31,0,9.63,4.32,9.63,9.63v26.83c0,5.31-4.32,9.63-9.63,9.63Z"/>
+        <path class="st0" d="M1082.58,1675.52h-26.83c-5.31,0-9.63-4.32-9.63-9.63v-179.34c0-5.31,4.32-9.63,9.63-9.63h26.83c5.31,0,9.63,4.32,9.63,9.63v179.34c0,5.31-4.32,9.63-9.63,9.63Z"/>
+        <path class="st0" d="M1018.74,1652.19h-269.44c-5.32,0-9.63-4.31-9.63-9.63v-165.64c0-9.4-7.62-17.02-17.02-17.02h-44.09c-5.32,0-9.63-4.31-9.63-9.63v-26.83c0-5.31,4.31-9.62,9.62-9.62h467.37c5.31,0,9.62,4.31,9.62,9.62v26.83c0,5.32-4.31,9.63-9.63,9.63h-343.16c-9.4,0-17.02,7.62-17.02,17.02v112.17c0,9.4,7.62,17.02,17.02,17.02h215.97c5.32,0,9.63,4.31,9.63,9.63v26.83c0,5.32-4.31,9.63-9.63,9.63Z"/>
+        <g>
+          <path class="st0" d="M793.3,1342.63h-26.83c-5.32,0-9.63-4.31-9.63-9.63v-61.04c0-9.4-7.62-17.02-17.02-17.02h-61.04c-5.32,0-9.63-4.31-9.63-9.63v-26.83c0-5.32,4.31-9.63,9.63-9.63h61.04c9.4,0,17.02-7.62,17.02-17.02v-61.04c0-5.32,4.31-9.63,9.63-9.63h26.83c5.32,0,9.63,4.31,9.63,9.63v61.04c0,9.4,7.62,17.02,17.02,17.02h61.04c5.31,0,9.62,4.31,9.62,9.62v26.84c0,5.32-4.31,9.63-9.63,9.63h-61.04c-9.4,0-17.02,7.62-17.02,17.02v61.04c0,5.32-4.31,9.63-9.63,9.63Z"/>
+          <path class="st0" d="M1058.03,1342.63h-26.83c-5.32,0-9.63-4.31-9.63-9.63v-61.04c0-9.4-7.62-17.02-17.02-17.02h-61.04c-5.32,0-9.63-4.31-9.63-9.63v-26.83c0-5.32,4.31-9.63,9.63-9.63h61.04c9.4,0,17.02-7.62,17.02-17.02v-61.04c0-5.32,4.31-9.63,9.63-9.63h26.83c5.32,0,9.63,4.31,9.63,9.63v61.04c0,9.4,7.62,17.02,17.02,17.02h61.04c5.32,0,9.63,4.31,9.63,9.63v26.83c0,5.32-4.31,9.63-9.63,9.63h-61.04c-9.4,0-17.02,7.62-17.02,17.02v61.04c0,5.32-4.31,9.63-9.63,9.63Z"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+    <h1 class="title-colored"><?= message ?></h1>
+    
+    <div id="output">
+      <div class="loader"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+    <script>
+      let holidays = []; // 祝日を格納するグローバル変数
+
+      // ページ読み込み時に祝日を取得
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res.error) {
+            console.error("祝日取得エラー: " + res.error);
+          } else {
+            holidays = res; // 祝日リストをセット
+            console.log("取得した祝日:", holidays);
+          }
+        })
+        .withFailureHandler(function(err) {
+          console.error("祝日取得スクリプトエラー: " + err.message);
+        })
+        .getHolidays(new Date().getFullYear()); // 現在の年の祝日を取得
+
+      const t = document.querySelector('h1'); // h1要素を取得
+      t.className = 'title-colored'; // CSSで定義された色を適用
+      t.textContent = 'Toolshare'; // 表示内容を更新
+
+      // Toolshareの下に表示する要素を作成
+      const adminText = document.createElement('p');
+      adminText.style.fontSize = '18px';
+      adminText.style.color = '#fcf7a4';
+      adminText.style.fontFamily = "'Arial', sans-serif";
+      adminText.style.letterSpacing = '12px';
+      adminText.style.marginTop = '-52px';
+      adminText.style.marginBottom = '20px';
+      adminText.textContent = 'administrator';
+      adminText.style.display = 'none'; // 初期状態では非表示にしておく
+      t.parentNode.insertBefore(adminText, t.nextSibling); // h1の直後に追加
+
+      const metaId = document.querySelector('meta[name="id"]')?.content || '';
+      const id = metaId;
+      console.log("取得されたID:", id);
+
+      let currentUser = null;
+      let currentEquipment = null;
+      let isOwnerUser = false;
+      let currentLockStatus = 'N';
+
+      async function main() {
+        const loader = document.querySelector('.loader');
+
+        try {
+          const userPromise = new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(user => {
+                currentUser = user;
+                if (user.error) {
+                  reject(user.error);
+                } else {
+                  isOwnerUser = user.isOwner;
+                  resolve();
+                }
+              })
+              .withFailureHandler(err => reject(err))
+              .getUserInfo();
+          });
+
+          const equipmentPromise = new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(data => {
+                currentEquipment = data;
+                if (data.error) {
+                  reject(data.error);
+                } else {
+                  resolve();
+                }
+              })
+              .withFailureHandler(err => reject(err))
+              .getEquipmentData(id);
+          });
+
+          const lockStatusPromise = new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(status => {
+                currentLockStatus = status;
+                resolve();
+              })
+              .withFailureHandler(err => {
+                console.error("ロック状態の取得に失敗しました:", err);
+                currentLockStatus = 'N';
+                resolve();
+              })
+              .getEquipmentLockStatus(id);
+          });
+
+          await Promise.all([userPromise, equipmentPromise, lockStatusPromise]);
+          renderUI();
+
+        } catch (error) {
+          console.error("初期化エラー:", error);
+          displayError("情報の読み込み中にエラーが発生しました: " + error.message || error);
+        } finally {
+          if (loader) loader.remove();
+        }
+      }
+
+      function displayError(message) {
+        const out = document.getElementById('output');
+        out.innerHTML = `<p style="color:red">${message}</p>`;
+      }
+
+      function toggleStatus(checked, equipmentId, email, name, newStatus, selectedReturnDate) {
+        const available = document.getElementById('status-available');
+        const lent = document.getElementById('status-lent');
+        const bg = document.getElementById('background-wrapper');
+
+        const animationCallback = () => {
+          // ★ 楽観的UI更新：貸出時のみ、先にUIを更新する
+          if (newStatus === '貸出中') {
+            currentEquipment.rowData['ステータス'] = '貸出中'; // ステータスを先に更新
+            currentLockStatus = 'Y'; // ロック状態も先に更新
+            renderUI(); // UIを即座に再描画
+          }
+
+          google.script.run
+            .withSuccessHandler(res => {
+              if (res.error) {
+                alert('エラー: ' + res.error);
+                main(); // エラー時はサーバーと完全に再同期
+              } else {
+                console.log('ステータスと履歴の更新に成功しました', res);
+                // ★ 答え合わせ：サーバーからの最新情報でローカル変数を上書き
+                currentEquipment.rowData = res.updatedRowData;
+                currentEquipment.calculatedReturnDate = res.updatedCalculatedReturnDate;
+                currentLockStatus = res.lockFlag;
+                // ★ 最終描画：サーバーの正確な情報でUIを再描画し、状態を確定させる
+                renderUI();
+              }
+            })
+            .withFailureHandler(err => {
+              alert('スクリプトの実行に失敗しました: ' + err.message);
+              main(); // エラー時はサーバーと完全に再同期
+            })
+            .updateStatusAndLog(equipmentId, newStatus, email, name, selectedReturnDate);
+        };
+
+        if (checked) { // 貸出処理
+            available.classList.add('enlarge-fadeout');
+            available.addEventListener('animationend', () => {
+                available.style.display = 'none';
+                lent.style.display = 'block';
+                bg.classList.add('flash-bg');
+                bg.addEventListener('animationend', () => {
+                    bg.classList.remove('flash-bg');
+                    animationCallback();
+                }, { once: true });
+            }, { once: true });
+        } else { // 返却処理
+            lent.style.display = 'none';
+            available.style.display = 'block';
+            animationCallback();
+        }
+      }
+
+      function renderUI() {
+        const out = document.getElementById('output');
+        out.innerHTML = '';
+
+        if (currentUser.error || currentEquipment.error) {
+            displayError(currentUser.error || currentEquipment.error);
+            return;
+        }
+
+        const eq = currentEquipment.rowData;
+        const status = eq['ステータス'];
+        const isAvailable = status === '貸出可';
+        const maxReturnDate = currentEquipment.calculatedReturnDate;
+
+        // --- DEBUG LOGS START ---
+        console.log("DEBUG: renderUI called.");
+        console.log("DEBUG: currentUser.email:", currentUser.email);
+        console.log("DEBUG: currentEquipment.borrowerEmail:", currentEquipment.borrowerEmail);
+        console.log("DEBUG: isOwnerUser:", isOwnerUser);
+        console.log("DEBUG: status:", status);
+        // --- DEBUG LOGS END ---
+
+        if (isOwnerUser) {
+            adminText.style.display = 'block';
+        } else {
+            adminText.style.display = 'none';
+        }
+
+        // 表示するユーザー情報の決定
+        let displayName = currentUser.name;
+        let displayEmail = currentUser.email;
+        if (isOwnerUser && currentEquipment.borrowerName) {
+          displayName = currentEquipment.borrowerName;
+          displayEmail = currentEquipment.borrowerEmail;
+        }
+
+        // 返却期日表示部分のHTMLを動的に生成
+        let returnDateHtml = '';
+        if (isAvailable) {
+            // 貸出可能な場合は日付ピッカーを表示
+            returnDateHtml = `<span style="color:#edebeb;">　　　　　返却期日:</span> <input type="text" id="return-date-picker" value="${maxReturnDate}" style="background:transparent; border:none; color:#aaddff; text-decoration:underline; font-size:inherit; padding:0; cursor:pointer;">`;
+        } else {
+            // 貸出中の場合はテキストで表示
+            const displayReturnDate = currentEquipment.calculatedReturnDate || '情報なし';
+            returnDateHtml = `<span style="color:#edebeb;">　　　　　返却期日:</span> <span id="display-return-date" style="color:#aaddff; text-decoration:underline;">${displayReturnDate}</span>`;
+        }
+
+        // メインUIのHTMLを組み立て
+        let loanedMessageHtml = '';
+        if (status === '貸出中' && !isOwnerUser && currentUser.email !== currentEquipment.borrowerEmail) {
+            loanedMessageHtml = `<p style="color:#edebeb; margin-top: 10px;">この機材は貸出中のため返却期日（${currentEquipment.calculatedReturnDate}）まで利用することはできません。</p>`;
+        }
+
+        out.innerHTML = `
+            <p>
+              ${isOwnerUser ? `<span style="color:#fcf7a4;">管理者:</span> <span style="color:#fcf7a4;">${currentUser.name}</span><br>` : ''}
+              <span style="color:#edebeb;">使用者:</span> <span style="color:#edebeb;">${displayName}</span><br>
+              <span style="color:#edebeb;">メール:</span> <span style="color:#edebeb;">${displayEmail}</span><br>
+              <span style="color:#edebeb;">機材名:</span> <span style="color:#edebeb;">${eq['機材名']}</span>
+            </p>
+            <p>
+              ${returnDateHtml}
+            </p>
+            ${loanedMessageHtml}
+            <br>
+            <p style="margin-bottom: 4px;">
+              <span style="color:#edebeb;">貸出内容</span>と
+              <a href="<?= termsUrl ?>"
+                target="_blank">
+                利用規約
+              </a>
+              <span style="color:#edebeb;">を確認しスライドする</span>
+            </p>
+            <p id="status-available" style="margin-top:0; margin-bottom:4px; font-weight:bold; color:#fcf7a4; font-size:24px; font-family: 'Rock Salt', cursive;">
+              Ready!
+            </p>
+            <p id="status-lent" style="margin-top:0; margin-bottom:4px; font-weight:bold; color:red; font-size:24px; font-family: 'Rock Salt', cursive;">
+              In Use!
+            </p>
+            <label class="toggle-button-1" style="display:inline-block; margin-right:8px;">
+              <input type="checkbox" id="main-toggle">
+            </label>
+            <div id="unlock-button-container"></div> `;
+
+        const mainToggle = document.getElementById('main-toggle');
+        const toggleLabel = mainToggle.closest('label');
+
+        // トグルボタンの状態を制御
+        if (status === '貸出中') {
+          mainToggle.checked = true;
+          document.getElementById('status-available').style.display = 'none';
+          document.getElementById('status-lent').style.display = 'block';
+
+          const isBorrower = currentUser.email === currentEquipment.borrowerEmail;
+
+          // ラベルのクラスをリセット
+          toggleLabel.classList.remove('disabled', 'owner-locked');
+
+          if (isOwnerUser) {
+            // オーナーの場合、常にクリック可能
+            mainToggle.disabled = false;
+            if (currentLockStatus === 'Y') {
+              // ロック中なら、見た目だけ変える
+              toggleLabel.classList.add('owner-locked');
+            }
+          } else if (isBorrower) {
+            // 借り主の場合、ロック状態に基づいて無効化
+            mainToggle.disabled = (currentLockStatus === 'Y');
+            if (currentLockStatus === 'Y') {
+              toggleLabel.classList.add('disabled');
+            }
+          } else {
+            // その他のユーザーは常に無効
+            mainToggle.disabled = true;
+            toggleLabel.classList.add('disabled');
+          }
+
+        } else { // status === '貸出可'
+          mainToggle.checked = false;
+          document.getElementById('status-available').style.display = 'block';
+          document.getElementById('status-lent').style.display = 'none';
+          mainToggle.disabled = false;
+          toggleLabel.classList.remove('disabled', 'owner-locked');
+        }
+
+        // Flatpickrの初期化 (貸出可の場合のみ)
+        if (isAvailable) {
+          const datePickerInput = document.getElementById('return-date-picker');
+          if (datePickerInput) {
+            flatpickr(datePickerInput, {
+              enableTime: true,
+              dateFormat: "Y-m-d H:i",
+              minDate: "today",
+              maxDate: maxReturnDate,
+              defaultDate: maxReturnDate,
+              minTime: "09:00",
+              maxTime: "17:00",
+              disable: [
+                function(date) {
+                  return (date.getDay() === 0 || date.getDay() === 6);
+                },
+                function(date) {
+                  const formattedDate = flatpickr.formatDate(date, "Y-m-d");
+                  return holidays.includes(formattedDate);
+                }
+              ]
+            });
+          }
+        }
+
+        // トグルボタンのイベントハンドラを設定
+        mainToggle.onchange = function () {
+          const isChecked = this.checked;
+          const equipmentId = id;
+          const userEmail = currentUser.email;
+          const userName = currentUser.name;
+
+          // --- 新しいロジック ---
+          if (status === '貸出中') {
+            // 返却フロー
+            if (currentLockStatus === 'Y' && isOwnerUser) {
+              // 1. オーナーによるロック解除
+              //    ユーザーがクリックしてトグルがオフになろうとするのを即座に防ぎ、アニメーションを抑制する
+              this.checked = true;
+
+              if (confirm('この機材のロックを解除しますか？（返却はされません）')) {
+                // ★UX改善：楽観的UI更新
+                // サーバーの応答を待たずに、先にUIをロック解除済みの状態にしてしまう
+                currentLockStatus = 'N'; // ローカルの状態を先に更新
+                renderUI(); // UIを即座に再描画
+
+                google.script.run
+                  .withSuccessHandler(result => {
+                    if (result.error) {
+                      // もしエラーが起きたら、UIを元に戻してユーザーに通知
+                      alert('ロック解除エラー: ' + result.error);
+                      currentLockStatus = 'Y'; // 状態を元に戻す
+                      renderUI(); // UIを再描画
+                    } else {
+                      // 成功した場合は何もしない（UIは更新済みのため）
+                      console.log('ロック解除がサーバーで確認されました。');
+                    }
+                  })
+                  .withFailureHandler(err => {
+                    // 同様に、エラーが起きたらUIを元に戻す
+                    alert('スクリプトエラー: ' + err.message);
+                    currentLockStatus = 'Y';
+                    renderUI();
+                  })
+                  .unlockEquipment(equipmentId, userEmail, userName);
+              } else {
+                // 確認ダイアログでキャンセルした場合も、トグルは元の位置（オン）のまま
+              }
+            } else if (currentLockStatus === 'N' || currentUser.email === currentEquipment.borrowerEmail) {
+              // 2. 通常の返却処理（ロック解除後、または借り主本人）
+              const newStatus = isChecked ? '貸出中' : '貸出可';
+              toggleStatus(isChecked, equipmentId, userEmail, userName, newStatus, null);
+            } else {
+              // ロックされていて、オーナーでも借り主でもない場合
+              alert('この機材はロックされています。管理者に連絡してください。');
+              this.checked = true;
+            }
+          } else {
+            // 貸出フロー
+            const selectedReturnDate = document.getElementById('return-date-picker')?.value;
+            const newStatus = isChecked ? '貸出中' : '貸出可';
+            toggleStatus(isChecked, equipmentId, userEmail, userName, newStatus, selectedReturnDate);
+          }
+        };
+      }
+
+
+      window.onload = main;
+    </script>
+    
+    <footer style="
+      position: fixed;
+      bottom: 4px;
+      width: 100%;
+      text-align: center;
+      font-size: 12px;
+      color: #ccc;
+      z-index: 1;
+    ">
+      © 2025 Toolshare by Kei Komachiya  
+    </footer>
+
+  </body>
+</html>

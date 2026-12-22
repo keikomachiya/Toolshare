@@ -1,0 +1,7 @@
+.DS_Store
+*.csv
+!templates/*.csv
+*.xlsx
+.env
+.clasp.json
+.obsidian/

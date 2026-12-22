@@ -1,0 +1,3 @@
+機材リスト_L（サンプル）
+保管場所,ID,ステータス,機材名,貸出期間,使い方,写真,QRコード
+棚A-1,L1001,貸出可,サンプルカメラ,1週間,https://example.com/manual.pdf,https://example.com/photo.jpg,
